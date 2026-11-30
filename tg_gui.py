@@ -413,6 +413,7 @@ class App:
         self.since_var.trace_add("write", lambda *_args: self._update_folder_label())
         self.until_var.trace_add("write", lambda *_args: self._update_folder_label())
         self.topics_list.bind("<<ListboxSelect>>", lambda _event: self._update_folder_label())
+        self._bind_clipboard_shortcuts()
 
         self.root.rowconfigure(0, weight=1)
 
@@ -491,6 +492,37 @@ class App:
                 entry.icursor("end")
 
         var.trace_add("write", on_write)
+
+    def _bind_clipboard_shortcuts(self) -> None:
+        """Ctrl+C/V/X в любой раскладке.
+
+        На русской раскладке keysym буквы — кириллический (или неизвестный
+        Tk), поэтому дополнительно ориентируемся на keycode (VK в Windows):
+        C=67, V=86, X=88 одинаковы для английской и русской раскладок.
+        """
+        self.root.bind_all("<Control-KeyPress>", self._on_ctrl_key)
+
+    def _on_ctrl_key(self, event) -> Optional[str]:
+        keycode = getattr(event, "keycode", None)
+        keysym = (getattr(event, "keysym", "") or "").lower()
+        # Латинские Ctrl+C/V/X обрабатывает сам Tk — не мешаем.
+        if keysym in {"c", "v", "x"}:
+            return None
+        if keycode == 67 or keysym in {"cyrillic_es"}:
+            return self._clipboard_action(event, "<<Copy>>")
+        if keycode == 86 or keysym in {"cyrillic_em"}:
+            return self._clipboard_action(event, "<<Paste>>")
+        if keycode == 88 or keysym in {"cyrillic_che"}:
+            return self._clipboard_action(event, "<<Cut>>")
+        return None
+
+    @staticmethod
+    def _clipboard_action(event, sequence: str) -> str:
+        try:
+            event.widget.event_generate(sequence)
+        except tk.TclError:
+            pass
+        return "break"
 
     def _poll(self) -> None:
         try:
